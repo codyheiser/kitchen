@@ -111,10 +111,10 @@ def calculate_cell_proportions(obs_df, celltype_column, groupby, celltype_subset
 
 
 def score_gene_signatures(
-    adata, signatures_dict, method="seurat", sig_subset=None, layer=None
+    adata, signatures_dict, method="seurat", sig_subset=None, layer=None, gsva_kwargs={}
 ):
     """
-    Score gene signatures in AnnData using `sc.tl.score_genes` or `dc.run_gsva`
+    Score gene signatures in AnnData using `sc.tl.score_genes` or `dc.mt.gsva`
 
     Parameters
     ----------
@@ -124,12 +124,14 @@ def score_gene_signatures(
         Dictionary of signature names (keys) and constituent genes (values), with gene
         names matching `adata.var_names`
     method : literal ['seurat','gsva'], optional (default='seurat')
-        Method to use for scoring. 'seurat':`sc.tl.score_genes`; 'gsva':`dc.run_gsva`.
+        Method to use for scoring. 'seurat':`sc.tl.score_genes`; 'gsva':`dc.mt.gsva`.
     sig_subset : list, Optional (default=`None`)
         Subset of keys from `signatures_dict` to attempt scoring. If `None`, score all
         signatures from `signatures_dict`
     layer : str, Optional (default=`None`)
         Layer key from `adata.layers` to use for scoring. If `None`, use `adata.X`.
+    gsva_kwargs : dict, optional (default={})
+        Keyword arguments to pass to `dc.mt.gsva`. e.g. `maxdiff`, `absrnk`
 
     Returns
     -------
@@ -214,21 +216,19 @@ def score_gene_signatures(
         )
         # make decoupler-style network from sig dict
         net = signatures_to_long_form(
-            signatures_dict, sig_col="signature", gene_col="gene"
+            signatures_dict, sig_col="source", gene_col="target"
         )
         # run GSVA on AnnData obj and extract results
-        dc.run_gsva(
+        dc.mt.gsva(
             adata,
             net=net,
-            source="signature",
-            target="gene",
-            min_n=0,
-            seed=8,
+            tmin=0,
             verbose=True,
-            use_raw=False,
+            raw=False,
+            **gsva_kwargs,
         )
-        dc_nes_df = adata.obsm["gsva_estimate"].copy()
-        del adata.obsm["gsva_estimate"]  # remove from AnnData .obsm slot
+        dc_nes_df = adata.obsm["score_gsva"].copy()
+        del adata.obsm["score_gsva"]  # remove from AnnData .obsm slot
         # list to keep track of new columns and columns to drop
         new_columns = {}
         columns_to_drop = []
@@ -734,7 +734,7 @@ def scDEG_decoupler_ORA(
     out_dir="./",
     save_prefix="",
     save_output=False,
-    get_ora_df_kwargs={},
+    ora_kwargs={},
     decoupler_dotplot_facet_kwargs={},
 ):
     """
@@ -752,7 +752,7 @@ def scDEG_decoupler_ORA(
         Key to `adata.uns` containing rank_genes_groups results
     net : pd.DataFrame
         Network dataframe required to run ORA. e.g. `msigdb` where `msigdb` is a
-        `pd.DataFrame` from `dc.get_resource`.
+        `pd.DataFrame` from `dc.op.resource`.
     max_FDRpval : float, optional (default=0.05)
         FDR p-value cutoff for using genes and plotting significant ORA pathways.
     min_logFC : float, optional (default=1.5)
@@ -763,9 +763,8 @@ def scDEG_decoupler_ORA(
         String to prepend to output plots to make names unique
     save_output : bool, optional (default=`False`)
         If `True`, save output dataframe to `out_dir/save_prefix_NMF_ORA.csv`
-    get_ora_df_kwargs : dict, optional (default={})
-        Keyword arguments to pass to `dc.get_ora_df`. e.g. `source`, `target`,
-        `n_background`.
+    ora_kwargs : dict, optional (default={})
+        Keyword arguments to pass to `dc.mt.ora`. e.g. `n_up`, `n_bm`, `n_bg`.
     decoupler_dotplot_facet_kwargs : dict, optional (default={})
         Keyword arguments to pass to `decoupler_dotplot_facet`. e.g. `top_n`, `cmap`,
         `dpi`
@@ -798,11 +797,11 @@ def scDEG_decoupler_ORA(
             # get one group at a time
             tmp_ora = degs.loc[degs.group == group].copy()
             # perform ORA
-            ora = dc.get_ora_df(
-                df=tmp_ora,
+            ora = dc.mt.ora(
+                data=tmp_ora,
                 net=net,
                 verbose=True,
-                **get_ora_df_kwargs,
+                **ora_kwargs,
             )
             # subset to significant terms
             ora = ora.loc[ora["FDR p-value"] <= max_FDRpval]
@@ -847,7 +846,7 @@ def NMF_decoupler_ORA(
     out_dir="./",
     save_prefix="",
     save_output=False,
-    get_ora_df_kwargs={},
+    ora_kwargs={},
     decoupler_dotplot_facet_kwargs={},
 ):
     """
@@ -863,7 +862,7 @@ def NMF_decoupler_ORA(
         Object containing cNMF results in `adata.uns["cnmf_markers"]`
     net : pd.DataFrame
         Network dataframe required to run ORA. e.g. `msigdb` where `msigdb` is a
-        `pd.DataFrame` from `dc.get_resource`.
+        `pd.DataFrame` from `dc.op.resource`.
     top_n_genes : int or `None`, optional (default=`None`)
         If `None`, use entire `adata.uns["cnmf_markers"]` dataframe. If an integer,
         select first `top_n_genes` rows of `adata.uns["cnmf_markers"]`.
@@ -876,9 +875,8 @@ def NMF_decoupler_ORA(
         String to prepend to output plots to make names unique
     save_output : bool, optional (default=`False`)
         If `True`, save output dataframe to `out_dir/save_prefix_NMF_ORA.csv`
-    get_ora_df_kwargs : dict, optional (default={})
-        Keyword arguments to pass to `dc.get_ora_df`. e.g. `source`, `target`,
-        `n_background`.
+    ora_kwargs : dict, optional (default={})
+        Keyword arguments to pass to `dc.mt.ora`.  e.g. `n_up`, `n_bm`, `n_bg`.
     decoupler_dotplot_facet_kwargs : dict, optional (default={})
         Keyword arguments to pass to `decoupler_dotplot_facet`. e.g. `top_n`, `cmap`,
         `dpi`
@@ -906,11 +904,11 @@ def NMF_decoupler_ORA(
         # get one group at a time
         tmp_ora = loadings.loc[loadings.usage == group].copy()
         # perform ORA
-        ora = dc.get_ora_df(
-            df=tmp_ora,
+        ora = dc.mt.ora(
+            data=tmp_ora,
             net=net,
             verbose=True,
-            **get_ora_df_kwargs,
+            **ora_kwargs,
         )
         # subset to significant terms
         ora = ora.loc[ora["FDR p-value"] <= max_FDRpval]
@@ -953,7 +951,7 @@ def scDEG_decoupler_GSEA(
     out_dir="./",
     save_prefix="",
     save_output=False,
-    get_gsea_df_kwargs={},
+    gsea_kwargs={},
     decoupler_dotplot_facet_kwargs={},
 ):
     """
@@ -971,7 +969,7 @@ def scDEG_decoupler_GSEA(
         Key to `adata.uns` containing rank_genes_groups results
     net : pd.DataFrame
         Network dataframe required to run ORA. e.g. `msigdb` where `msigdb` is a
-        `pd.DataFrame` from `dc.get_resource`.
+        `pd.DataFrame` from `dc.op.resource`.
     max_FDRpval : float, optional (default=0.05)
         FDR p-value cutoff for using genes and plotting significant GSEA pathways.
     out_dir : str, optional (default="./")
@@ -980,9 +978,8 @@ def scDEG_decoupler_GSEA(
         String to prepend to output plots to make names unique
     save_output : bool, optional (default=`False`)
         If `True`, save output dataframe to `out_dir/save_prefix_NMF_GSEA.csv`
-    get_gsea_df_kwargs : dict, optional (default={})
-        Keyword arguments to pass to `dc.get_ora_df`. e.g. `source`, `target`,
-        `n_background`.
+    gsea_kwargs : dict, optional (default={})
+        Keyword arguments to pass to `dc.mt.gsea`. e.g. `times`, `tmin`.
     decoupler_dotplot_facet_kwargs : dict, optional (default={})
         Keyword arguments to pass to `decoupler_dotplot_facet`. e.g. `top_n`, `cmap`,
         `dpi`
@@ -1008,12 +1005,9 @@ def scDEG_decoupler_GSEA(
         out_dir="plots/",
         save_prefix=f"HALLMARK_{key}_",
         save_output=False,
-        get_gsea_df_kwargs={
-            "source":"geneset",
-            "target":"genesymbol",
+        gsea_kwargs={
             "times":200,
-            "min_n":5,
-            "seed":8,
+            "tmin":5,
         },
         decoupler_dotplot_facet_kwargs={
             "top_n":10,
@@ -1040,12 +1034,11 @@ def scDEG_decoupler_GSEA(
             # get one group at a time
             tmp_gsea = degs.loc[degs.group == group].copy()
             # perform ORA
-            gsea = dc.get_gsea_df(
-                df=tmp_gsea,
+            gsea = dc.mt.gsea(
+                data=tmp_gsea,
                 net=net,
-                stat="scores",  # DEG score
                 verbose=True,
-                **get_gsea_df_kwargs,
+                **gsea_kwargs,
             )
             # subset to significant terms
             gsea = gsea.loc[gsea["FDR p-value"] <= max_FDRpval]
@@ -1091,7 +1084,7 @@ def PCA_decoupler_GSEA(
     save_prefix="",
     save_output=False,
     plot=False,
-    get_gsea_df_kwargs={},
+    gsea_kwargs={},
     decoupler_dotplot_facet_kwargs={},
 ):
     """
@@ -1107,7 +1100,7 @@ def PCA_decoupler_GSEA(
         Object containing PCA results in `adata.varm["PCs"]`
     net : pd.DataFrame
         Network dataframe required to run GSEA. e.g. `msigdb` where `msigdb` is a
-        `pd.DataFrame` from `dc.get_resource`.
+        `pd.DataFrame` from `dc.op.resource`.
     max_FDRpval : float or `None`, optional (default=0.05)
         FDR p-value cutoff for plotting significant ORA pathways. If `None`, don't
         filter and show top 20 terms by FDR p-value.
@@ -1117,9 +1110,8 @@ def PCA_decoupler_GSEA(
         String to prepend to output plots to make names unique
     save_output : bool, optional (default=`False`)
         If `True`, save output dataframe to `out_dir/save_prefix_PCA_GSEA.csv`
-    get_gsea_df_kwargs : dict, optional (default={})
-        Keyword arguments to pass to `dc.get_gsea_df`. e.g. `source`, `target`,
-        `n_background`.
+    gsea_kwargs : dict, optional (default={})
+        Keyword arguments to pass to `dc.mt.gsea`. e.g. `times`, `tmin`.
     decoupler_dotplot_facet_kwargs : dict, optional (default={})
         Keyword arguments to pass to `decoupler_dotplot_facet`. e.g. `top_n`, `cmap`,
         `dpi`
@@ -1145,11 +1137,9 @@ def PCA_decoupler_GSEA(
         out_dir="plots/",
         save_prefix="",
         save_output=False,
-        get_gsea_df_kwargs={
-            "source":"geneset",
-            "target":"genesymbol",
+        gsea_kwargs={
             "times":500,
-            "min_n":5,
+            "tmin":5,
         },
     )
     """
@@ -1165,12 +1155,11 @@ def PCA_decoupler_GSEA(
     for group in loadings.columns:
         print(group)
         # perform GSEA
-        gsea = dc.get_gsea_df(
-            df=loadings,
-            stat=group,
+        gsea = dc.mt.gsea(
+            data=loadings,
             net=net,
             verbose=True,
-            **get_gsea_df_kwargs,
+            **gsea_kwargs,
         )
         # subset to significant terms
         gsea = gsea.loc[gsea["FDR p-value"] <= max_FDRpval]
