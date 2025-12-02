@@ -1684,7 +1684,9 @@ def boxplots_group(
                             base=log_scale,
                         )
                     # show log values as scalar (non-sci notation)
-                    _ax.yaxis.set_major_formatter(ScalarFormatter())
+                    formatter = ScalarFormatter(useOffset=False)
+                    formatter.set_scientific(False)
+                    _ax.yaxis.set_major_formatter(formatter)
 
                 # modify x-axis tick labels
                 old_labels = [label.get_text() for label in _ax.get_xticklabels()]
