@@ -10,10 +10,10 @@ import scanpy as sc
 import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy import sparse
-from dropkick import recipe_dropkick
 
 from .ingredients import check_dir_exists
 from .recipes import (
+    recipe_dropkick,
     cellranger2,
     cellranger3,
     subset_adata,

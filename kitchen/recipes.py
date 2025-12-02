@@ -22,6 +22,160 @@ from .ingredients import (
 from .plotting import custom_heatmap, decoupler_dotplot_facet
 
 
+def recipe_dropkick(
+    adata,
+    filter=True,
+    min_genes=50,
+    calc_metrics=True,
+    mito_names="^mt-|^MT-",
+    n_ambient=10,
+    target_sum=None,
+    n_hvgs=2000,
+    X_final="raw_counts",
+    verbose=True,
+):
+    """
+    dropkick preprocessing recipe
+
+    Parameters
+    ----------
+
+    adata : AnnData.AnnData
+        object with raw counts data in `.X`
+    filter : bool, optional (default=True)
+        remove cells with less than min_genes detected and genes with zero total counts
+    min_genes : int, optional (default=50)
+        threshold for minimum genes detected. ignored if `filter`==False.
+    calc_metrics : bool, optional (default=True)
+        if False, do not calculate metrics in `.obs`/`.var`
+    mito_names : str, optional (default="^mt-|^MT-")
+        substring encompassing mitochondrial gene names for calculation of mito
+        expression. ignored if `calc_metrics`==False.
+    n_ambient : int, optional (default=10)
+        number of ambient genes to call (top genes by cells). ignored if
+        `calc_metrics`==False.
+    target_sum : int, optional (default=None)
+        total sum of counts for each cell prior to arcsinh or log1p transformations.
+        if None, use median counts.
+    n_hvgs : int, optional (default=2000)
+        number of HVGs to calculate using Seurat method. if None, do not calculate
+        HVGs.
+    X_final : str, optional (default="raw_counts")
+        which normalization layer should be left in `.X` slot? ("raw_counts",
+        "arcsinh_norm", "log1p_norm")
+    verbose : bool, optional (default=True)
+        print updates to the console
+
+    Returns
+    -------
+
+    adata : AnnData.AnnData
+        updated object includes:
+        - useful `.obs` and `.var` columns (if `calc_metrics`==True)
+            ("total_counts", "pct_counts_mito", "n_genes_by_counts", etc.)
+        - raw counts (`adata.layers["raw_counts"]`)
+        - arcsinh-transformed normalized counts (`adata.layers["arcsinh_norm"]`)
+        - highly variable genes if desired (`adata.var["highly_variable"]`)
+    """
+    if filter:
+        # remove cells and genes with zero total counts
+        orig_shape = adata.shape
+        sc.pp.filter_cells(adata, min_genes=min_genes)
+        sc.pp.filter_genes(adata, min_counts=1)
+        if verbose:
+            if adata.shape[0] != orig_shape[0]:
+                print(
+                    "Ignoring {} barcodes with less than {} genes detected".format(
+                        orig_shape[0] - adata.shape[0], min_genes
+                    )
+                )
+            if adata.shape[1] != orig_shape[1]:
+                print(
+                    "Ignoring {} genes with zero total counts".format(
+                        orig_shape[1] - adata.shape[1]
+                    )
+                )
+        adata.obs.drop(columns=["n_genes"], inplace=True)
+        adata.var.drop(columns=["n_counts"], inplace=True)
+
+    # store raw counts before manipulation
+    adata.layers["raw_counts"] = adata.X.copy()
+
+    if calc_metrics:
+        # identify mitochondrial genes
+        adata.var["mito"] = adata.var_names.str.contains(mito_names)
+        # identify putative ambient genes by lowest dropout pct (top n_ambient)
+        adata.var["pct_dropout_by_counts"] = np.array(
+            (1 - (adata.X.astype(bool).sum(axis=0) / adata.n_obs)) * 100
+        ).squeeze()
+        lowest_dropout = adata.var.pct_dropout_by_counts.nsmallest(n=n_ambient).min()
+        highest_dropout = adata.var.pct_dropout_by_counts.nsmallest(n=n_ambient).max()
+        adata.var["ambient"] = adata.var.pct_dropout_by_counts <= highest_dropout
+        # reorder genes by dropout rate
+        adata = adata[:, np.argsort(adata.var.pct_dropout_by_counts)].copy()
+        if verbose:
+            print(
+                "Top {} ambient genes have dropout rates between {} and {} percent:\n\t{}".format(
+                    len(adata.var_names[adata.var.ambient]),
+                    round(lowest_dropout, 3),
+                    round(highest_dropout, 3),
+                    adata.var_names[adata.var.ambient].tolist(),
+                )
+            )
+        # calculate standard qc .obs and .var
+        sc.pp.calculate_qc_metrics(
+            adata, qc_vars=["mito", "ambient"], inplace=True, percent_top=None
+        )
+        # remove pesky unneeded columns from .obs and .var
+        adata.obs.drop(
+            columns=adata.obs.columns[adata.obs.columns.str.startswith("log1p_")].union(
+                adata.obs.columns[adata.obs.columns.str.contains("total_counts_")]
+            ),
+            inplace=True,
+        )
+        adata.var.drop(
+            columns=adata.var.columns[adata.var.columns.str.startswith("log1p_")],
+            inplace=True,
+        )
+        # other arcsinh-transformed metrics
+        adata.obs["arcsinh_total_counts"] = np.arcsinh(adata.obs["total_counts"])
+        adata.obs["arcsinh_n_genes_by_counts"] = np.arcsinh(
+            adata.obs["n_genes_by_counts"]
+        )
+
+    # normalize counts before transforming
+    sc.pp.normalize_total(adata, target_sum=target_sum, layers=None, layer_norm=None)
+    adata.layers["norm_counts"] = adata.X.copy()
+
+    # HVGs
+    if n_hvgs is not None:
+        if verbose:
+            print("Determining {} highly variable genes".format(n_hvgs))
+        # log1p transform for HVGs (adata.layers["log1p_norm"])
+        sc.pp.log1p(adata)
+        adata.layers["log1p_norm"] = adata.X.copy()  # save to .layers
+        sc.pp.highly_variable_genes(
+            adata, n_top_genes=n_hvgs, n_bins=20, flavor="seurat"
+        )
+        adata.var.drop(columns=["dispersions", "dispersions_norm"], inplace=True)
+
+    # arcsinh-transform normalized counts (adata.layers["arcsinh_norm"])
+    adata.X = np.arcsinh(adata.layers["norm_counts"])
+    sc.pp.scale(adata)  # scale genes for feeding into model
+    adata.layers[
+        "arcsinh_norm"
+    ] = adata.X.copy()  # save arcsinh scaled counts in .layers
+    # remove unneeded stuff
+    del adata.layers["norm_counts"]
+
+    # set .X as desired for downstream processing; default raw_counts
+    if (X_final != "raw_counts") & verbose:
+        print("Setting {} layer to .X".format(X_final))
+    adata.X = adata.layers[X_final].copy()
+
+    return adata
+
+
 def subset_adata(adata, subset, verbose=True):
     """
     Subsets AnnData object on one or more .obs columns

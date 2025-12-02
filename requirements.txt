@@ -1,5 +1,4 @@
 anndata>=0.7.4
-dropkick>=1.2.0
 leidenalg>=0.8.1
 matplotlib>=3.3.0
 numpy>=1.19.1
