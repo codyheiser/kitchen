@@ -162,9 +162,9 @@ def recipe_dropkick(
     # arcsinh-transform normalized counts (adata.layers["arcsinh_norm"])
     adata.X = np.arcsinh(adata.layers["norm_counts"])
     sc.pp.scale(adata)  # scale genes for feeding into model
-    adata.layers[
-        "arcsinh_norm"
-    ] = adata.X.copy()  # save arcsinh scaled counts in .layers
+    adata.layers["arcsinh_norm"] = (
+        adata.X.copy()
+    )  # save arcsinh scaled counts in .layers
     # remove unneeded stuff
     del adata.layers["norm_counts"]
 

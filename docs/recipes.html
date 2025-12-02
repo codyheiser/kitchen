@@ -352,6 +352,50 @@ If <code>None</code>, don't plot, just return DEGs as dictionary.</dd>
 <dd><code>custom_heatmap</code> object</dd>
 </dl></div>
 </dd>
+<dt id="kitchen.recipes.recipe_dropkick"><code class="name flex">
+<span>def <span class="ident">recipe_dropkick</span></span>(<span>adata, filter=True, min_genes=50, calc_metrics=True, mito_names='^mt-|^MT-', n_ambient=10, target_sum=None, n_hvgs=2000, X_final='raw_counts', verbose=True)</span>
+</code></dt>
+<dd>
+<div class="desc"><p>dropkick preprocessing recipe</p>
+<h2 id="parameters">Parameters</h2>
+<dl>
+<dt><strong><code>adata</code></strong> :&ensp;<code>AnnData.AnnData</code></dt>
+<dd>object with raw counts data in <code>.X</code></dd>
+<dt><strong><code>filter</code></strong> :&ensp;<code>bool</code>, optional <code>(default=True)</code></dt>
+<dd>remove cells with less than min_genes detected and genes with zero total counts</dd>
+<dt><strong><code>min_genes</code></strong> :&ensp;<code>int</code>, optional <code>(default=50)</code></dt>
+<dd>threshold for minimum genes detected. ignored if <code>filter</code>==False.</dd>
+<dt><strong><code>calc_metrics</code></strong> :&ensp;<code>bool</code>, optional <code>(default=True)</code></dt>
+<dd>if False, do not calculate metrics in <code>.obs</code>/<code>.var</code></dd>
+<dt><strong><code>mito_names</code></strong> :&ensp;<code>str</code>, optional <code>(default="^mt-|^MT-")</code></dt>
+<dd>substring encompassing mitochondrial gene names for calculation of mito
+expression. ignored if <code>calc_metrics</code>==False.</dd>
+<dt><strong><code>n_ambient</code></strong> :&ensp;<code>int</code>, optional <code>(default=10)</code></dt>
+<dd>number of ambient genes to call (top genes by cells). ignored if
+<code>calc_metrics</code>==False.</dd>
+<dt><strong><code>target_sum</code></strong> :&ensp;<code>int</code>, optional <code>(default=None)</code></dt>
+<dd>total sum of counts for each cell prior to arcsinh or log1p transformations.
+if None, use median counts.</dd>
+<dt><strong><code>n_hvgs</code></strong> :&ensp;<code>int</code>, optional <code>(default=2000)</code></dt>
+<dd>number of HVGs to calculate using Seurat method. if None, do not calculate
+HVGs.</dd>
+<dt><strong><code>X_final</code></strong> :&ensp;<code>str</code>, optional <code>(default="raw_counts")</code></dt>
+<dd>which normalization layer should be left in <code>.X</code> slot? ("raw_counts",
+"arcsinh_norm", "log1p_norm")</dd>
+<dt><strong><code>verbose</code></strong> :&ensp;<code>bool</code>, optional <code>(default=True)</code></dt>
+<dd>print updates to the console</dd>
+</dl>
+<h2 id="returns">Returns</h2>
+<dl>
+<dt><strong><code>adata</code></strong> :&ensp;<code>AnnData.AnnData</code></dt>
+<dd>updated object includes:
+- useful <code>.obs</code> and <code>.var</code> columns (if <code>calc_metrics</code>==True)
+("total_counts", "pct_counts_mito", "n_genes_by_counts", etc.)
+- raw counts (<code>adata.layers["raw_counts"]</code>)
+- arcsinh-transformed normalized counts (<code>adata.layers["arcsinh_norm"]</code>)
+- highly variable genes if desired (<code>adata.var["highly_variable"]</code>)</dd>
+</dl></div>
+</dd>
 <dt id="kitchen.recipes.scDEG_decoupler_GSEA"><code class="name flex">
 <span>def <span class="ident">scDEG_decoupler_GSEA</span></span>(<span>adata, uns_key, net, max_FDRpval=0.05, out_dir='./', save_prefix='', save_output=False, get_gsea_df_kwargs={}, decoupler_dotplot_facet_kwargs={})</span>
 </code></dt>
@@ -419,7 +463,7 @@ decoupler_dotplot_facet_kwargs={
 )</p></div>
 </dd>
 <dt id="kitchen.recipes.scDEG_decoupler_ORA"><code class="name flex">
-<span>def <span class="ident">scDEG_decoupler_ORA</span></span>(<span>adata, uns_key, net, max_FDRpval=0.05, min_logFC=0.5849625007211562, out_dir='./', save_prefix='', save_output=False, get_ora_df_kwargs={}, decoupler_dotplot_facet_kwargs={})</span>
+<span>def <span class="ident">scDEG_decoupler_ORA</span></span>(<span>adata, uns_key, net, max_FDRpval=0.05, min_logFC=np.float64(0.5849625007211562), out_dir='./', save_prefix='', save_output=False, get_ora_df_kwargs={}, decoupler_dotplot_facet_kwargs={})</span>
 </code></dt>
 <dd>
 <div class="desc"><p>Quickly process DEGs from scRNA dataset through <code>decoupler</code> ORA and create plot for
@@ -538,6 +582,7 @@ intersection.</dd>
 <li><code><a title="kitchen.recipes.dim_reduce" href="#kitchen.recipes.dim_reduce">dim_reduce</a></code></li>
 <li><code><a title="kitchen.recipes.plot_genes" href="#kitchen.recipes.plot_genes">plot_genes</a></code></li>
 <li><code><a title="kitchen.recipes.plot_genes_cnmf" href="#kitchen.recipes.plot_genes_cnmf">plot_genes_cnmf</a></code></li>
+<li><code><a title="kitchen.recipes.recipe_dropkick" href="#kitchen.recipes.recipe_dropkick">recipe_dropkick</a></code></li>
 <li><code><a title="kitchen.recipes.scDEG_decoupler_GSEA" href="#kitchen.recipes.scDEG_decoupler_GSEA">scDEG_decoupler_GSEA</a></code></li>
 <li><code><a title="kitchen.recipes.scDEG_decoupler_ORA" href="#kitchen.recipes.scDEG_decoupler_ORA">scDEG_decoupler_ORA</a></code></li>
 <li><code><a title="kitchen.recipes.score_gene_signatures" href="#kitchen.recipes.score_gene_signatures">score_gene_signatures</a></code></li>
