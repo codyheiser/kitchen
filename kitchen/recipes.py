@@ -336,7 +336,7 @@ def score_gene_signatures(
                         score_name=sig.replace("_Up", "").replace("_up", ""),
                     )
                     scored_sigs.append(sig.replace("_Up", "").replace("_up", ""))
-                except ValueError as e:
+                except (ValueError, RuntimeError) as e:
                     print(
                         "{} failed!\n\t{}".format(
                             sig.replace("_Up", "").replace("_up", ""), e
@@ -356,7 +356,7 @@ def score_gene_signatures(
                         score_name=sig,
                     )
                     scored_sigs.append(sig)
-                except ValueError as e:
+                except (ValueError, RuntimeError) as e:
                     print("{} failed!\n\t{}".format(sig, e))
                     failed_sigs.append(sig)
 
