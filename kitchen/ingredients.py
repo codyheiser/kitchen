@@ -279,6 +279,24 @@ def RPKM_to_TPM(RPKM_mat):
     return TPM_mat
 
 
+def FPKM_to_TPM(FPKM_mat):
+    """
+    Convert `FPKM_mat` (fragments per KB per million) to TPM (transcripts per million)
+
+    Parameters
+    ----------
+    FPKM_mat : np.array
+        Matrix of FPKM values in samples x genes format (genes as columns)
+
+    Returns
+    -------
+    TPM_mat : np.array
+        Matrix in same shape as `FPKM_mat` containing TPM values
+    """
+    TPM_mat = (FPKM_mat.T / FPKM_mat.sum(axis=1) * 1e6).T
+    return TPM_mat
+
+
 def counts_to_TPM(counts_mat, gene_lengths, mapped_reads=None):
     """
     Convert `counts_mat` to TPM (transcripts per million)
