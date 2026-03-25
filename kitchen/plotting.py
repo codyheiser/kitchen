@@ -1335,6 +1335,7 @@ def boxplots_group(
     test_pairs=None,
     bonferroni=False,
     sample_n=False,
+    group_median=False,
     ylabel=None,
     xlab_rot=None,
     titles=None,
@@ -1398,6 +1399,8 @@ def boxplots_group(
         Adjust significance p-values with simple Bonferroni correction
     sample_n : bool, optional (default=False)
         Add sample number to x-axis tick labels for each group
+    group_median : bool, optional (default=False)
+        Add median value per `groupby` as a string above each boxplot
     ylabel : str, optional (default=`None`)
         Label for y axes. If `None` use `colors`.
     xlab_rot : int, optional (default=`None`)
